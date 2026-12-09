@@ -1,0 +1,29 @@
+# Secrets — the instance .env holds the bot token and OAuth token
+.env
+*.bak
+*.bak.*
+
+# Runtime state (lives in ~/.agent-bridge, but never commit a stray copy)
+watches.db
+watches.db-wal
+watches.db-shm
+.sessions.json
+.sessions_history.json
+.model
+workspace/
+log/
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+*.spec
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# macOS
+.DS_Store

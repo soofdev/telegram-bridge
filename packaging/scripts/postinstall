@@ -1,0 +1,123 @@
+#!/bin/bash
+# Runs as root after the payload lands. Installs CLI shims, then does the
+# per-user setup (instance dir, .env, LaunchAgent) as the logged-in user.
+set -u
+
+LOG=/tmp/agent-bridge-install.log
+exec >>"$LOG" 2>&1
+echo "=== agent-bridge postinstall $(date) ==="
+
+PAYLOAD=/usr/local/agent-bridge
+BIN="$PAYLOAD/agent-bridge"
+
+if [ ! -x "$BIN" ]; then
+    echo "FATAL: $BIN missing"
+    exit 1
+fi
+
+# --- CLI shims -------------------------------------------------------------
+/bin/mkdir -p /usr/local/bin
+/bin/ln -sf "$BIN" /usr/local/bin/agent-bridge
+/bin/cat > /usr/local/bin/va-watch <<'SHIM'
+#!/bin/sh
+exec /usr/local/agent-bridge/agent-bridge __va_watch "$@"
+SHIM
+/bin/chmod 755 /usr/local/bin/va-watch
+echo "shims installed"
+
+# --- who is logged in? -----------------------------------------------------
+CONSOLE_USER=$(/usr/bin/stat -f%Su /dev/console 2>/dev/null)
+if [ -z "$CONSOLE_USER" ] || [ "$CONSOLE_USER" = "root" ]; then
+    echo "no console user — skipping per-user setup"
+    exit 0
+fi
+USER_UID=$(/usr/bin/id -u "$CONSOLE_USER")
+echo "console user: $CONSOLE_USER ($USER_UID)"
+
+asuser() { /bin/launchctl asuser "$USER_UID" /usr/bin/sudo -u "$CONSOLE_USER" "$@"; }
+
+# Ask the user something; prints the answer, or empty if they hit Skip/Cancel.
+ask() {
+    asuser /usr/bin/osascript \
+        -e 'on run {msg, def}' \
+        -e 'try' \
+        -e '  set r to display dialog msg default answer def with title "agent-bridge setup" buttons {"Skip", "Continue"} default button "Continue" with icon note' \
+        -e '  if button returned of r is "Skip" then return ""' \
+        -e '  return text returned of r' \
+        -e 'on error' \
+        -e '  return ""' \
+        -e 'end try' \
+        -e 'end run' "$1" "$2" 2>/dev/null
+}
+
+notify() {
+    asuser /usr/bin/osascript \
+        -e 'on run {msg}' \
+        -e 'try' \
+        -e '  display dialog msg with title "agent-bridge" buttons {"OK"} default button "OK" with icon note' \
+        -e 'end try' \
+        -e 'end run' "$1" >/dev/null 2>&1
+}
+
+# --- per-user install ------------------------------------------------------
+if ! asuser "$BIN" install; then
+    echo "WARN: per-user install failed"
+    notify "agent-bridge installed, but per-user setup failed. Open Terminal and run: agent-bridge install"
+    exit 0
+fi
+
+# --- is the claude CLI present? -------------------------------------------
+CLAUDE=$(asuser /bin/bash -lc 'command -v claude' 2>/dev/null | /usr/bin/head -1 | /usr/bin/tr -d '\r')
+if [ -n "$CLAUDE" ]; then
+    echo "found claude at $CLAUDE"
+    asuser "$BIN" config "CLAUDE_BIN=$CLAUDE" >/dev/null
+else
+    echo "claude CLI not found"
+fi
+
+# --- interactive config ----------------------------------------------------
+TOKEN=$(ask "agent-bridge lets you run Claude Code from Telegram.
+
+Paste your Telegram bot token from @BotFather.
+(Skip to configure later.)" "")
+
+NAME=""
+if [ -n "$TOKEN" ]; then
+    asuser "$BIN" config "TELEGRAM_BOT_TOKEN=$TOKEN" >/dev/null
+    NAME=$(ask "What should Claude call you in chat?" "$CONSOLE_USER")
+    [ -n "$NAME" ] && asuser "$BIN" config "ASSISTANT_USER_NAME=$NAME" >/dev/null
+fi
+
+# --- start, if we can ------------------------------------------------------
+MSG=""
+if [ -n "$TOKEN" ]; then
+    if asuser "$BIN" start; then
+        echo "daemon started"
+        MSG="agent-bridge is running.
+
+NEXT: open Telegram and send your bot any message. It will reply with your user ID — the installer can't know it in advance.
+
+Then run this once in Terminal to authorize yourself:
+    agent-bridge config TELEGRAM_ALLOWED_USER_IDS=<that id>
+    agent-bridge restart"
+    else
+        MSG="agent-bridge installed but could not start. In Terminal run:  agent-bridge start"
+    fi
+else
+    MSG="agent-bridge installed (not configured).
+
+In Terminal run:
+    agent-bridge config TELEGRAM_BOT_TOKEN=<token from @BotFather>
+    agent-bridge start"
+fi
+
+if [ -z "$CLAUDE" ]; then
+    MSG="$MSG
+
+WARNING: the 'claude' CLI was not found. Install Claude Code and run 'claude setup-token', then:
+    agent-bridge config CLAUDE_CODE_OAUTH_TOKEN=<token>"
+fi
+
+notify "$MSG"
+echo "=== done ==="
+exit 0

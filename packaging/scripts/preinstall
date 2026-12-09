@@ -1,0 +1,17 @@
+#!/bin/bash
+# Stop a running daemon before the payload is replaced (upgrade path).
+# In-flight `claude` runs survive: the LaunchAgent sets AbandonProcessGroup.
+set -u
+
+LOG=/tmp/agent-bridge-install.log
+exec >>"$LOG" 2>&1
+echo "=== agent-bridge preinstall $(date) ==="
+
+CONSOLE_USER=$(/usr/bin/stat -f%Su /dev/console 2>/dev/null)
+if [ -n "$CONSOLE_USER" ] && [ "$CONSOLE_USER" != "root" ]; then
+    USER_UID=$(/usr/bin/id -u "$CONSOLE_USER")
+    /bin/launchctl asuser "$USER_UID" /usr/bin/sudo -u "$CONSOLE_USER" \
+        /bin/launchctl bootout "gui/$USER_UID/com.agent-bridge" 2>/dev/null
+    echo "stopped existing daemon (if any)"
+fi
+exit 0

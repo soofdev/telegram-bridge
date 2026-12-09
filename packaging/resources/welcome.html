@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8">
+<style>
+  /* The Installer forces its own text colour in dark mode but leaves
+     background-color alone — so every tinted surface here is translucent,
+     which stays legible under both light and dark text. */
+  :root { color-scheme: light dark; }
+  body {
+    font: 13px -apple-system, "Helvetica Neue", sans-serif;
+    background: transparent;
+    margin: 0;
+  }
+  h2 { font-size: 15px; margin: 0 0 8px; }
+  p { margin: 0 0 9px; line-height: 1.4; }
+  .warn {
+    background: rgba(255, 159, 10, 0.16);
+    border-left: 3px solid #ff9f0a;
+    padding: 8px 10px;
+    border-radius: 4px;
+    margin-bottom: 10px;
+  }
+  code {
+    background: rgba(128, 128, 128, 0.22);
+    padding: 1px 4px;
+    border-radius: 3px;
+    font-size: 12px;
+  }
+  ul { margin: 0 0 9px; padding-left: 18px; }
+  li { margin-bottom: 3px; line-height: 1.35; }
+</style>
+</head>
+<body>
+<h2>Talk to Claude Code from Telegram</h2>
+
+<p>You message a Telegram bot, Claude Code runs on <b>this Mac</b> with full
+tool access, and the answer comes back in the chat.</p>
+
+<div class="warn">
+<b>Read before continuing.</b> Claude runs here <b>unattended, with no
+permission prompts</b> — it can run any shell command as you. The Telegram
+allowlist is the <b>only</b> gate. Allowlist only your own Telegram user ID,
+and never add the bot to a group chat.
+</div>
+
+<p><b>You'll need:</b></p>
+<ul>
+  <li>A bot token — message <code>@BotFather</code>, send <code>/newbot</code>.</li>
+  <li>Claude Code installed, plus <code>claude setup-token</code>.</li>
+</ul>
+
+<p>The installer asks for the token and starts the service. Files go to
+<code>/usr/local/agent-bridge</code>; settings to <code>~/.agent-bridge</code>.</p>
+</body>
+</html>
